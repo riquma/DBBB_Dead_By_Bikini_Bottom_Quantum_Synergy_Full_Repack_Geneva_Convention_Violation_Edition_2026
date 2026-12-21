@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07090a">
+  <title>DEAD BY DEADLINE: ENTERPRISE APOCALYPSE</title>
+  <style>
+    :root{--red:#bf2424;--cream:#d7d1c4}
+    *{box-sizing:border-box}
+    html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#050606;color:var(--cream);font-family:"Arial Narrow","Roboto Condensed","Segoe UI",sans-serif}
+    button,input{font:inherit}button{color:inherit}
+    button:focus-visible,input:focus-visible{outline:2px solid #d33;outline-offset:3px}
+    .screen{position:fixed;inset:0;transition:opacity .8s ease,filter .8s ease}
+    .hidden{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+    #reg-screen{z-index:20;display:grid;place-items:center;background:#030305}
+    #reg-screen.fade-out{opacity:0!important;pointer-events:none}
+    #starCanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+    .reg-card{position:relative;z-index:2;width:min(calc(100% - 40px),340px);padding:24px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;box-shadow:none}
+    #loginForm{display:flex;flex-direction:column;gap:12px}
+    #nickInput{width:100%;padding:14px 15px;border:1px solid rgba(255,255,255,.14);border-radius:8px;background:#0a0a0c;color:#f5f5f7;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;outline:none;transition:border-color .2s,background .2s}
+    #nickInput::placeholder{color:#77777f}#nickInput:focus{border-color:rgba(255,255,255,.32);background:#0d0d10}
+    #loginForm button{width:100%;padding:14px 15px;border:0;border-radius:8px;background:#fff;color:#050505;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;font-weight:700;cursor:pointer;transition:background .2s,transform .2s}
+    #loginForm button:hover{background:#dedee2}#loginForm button:active{transform:scale(.985)}
+    #menu{z-index:10;background:#080a0a}
+    #menu::before{content:"";position:absolute;inset:0;background-image:linear-gradient(90deg,rgba(3,4,4,.88) 0%,rgba(3,4,4,.3) 48%,rgba(3,4,4,.67) 100%),url("assets/bg.jpeg");background-size:cover;background-position:center;filter:saturate(.55) contrast(1.12)}
+    #menu::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 35%,rgba(0,0,0,.73) 100%),linear-gradient(0deg,rgba(0,0,0,.55),transparent 25%)}
+    #menu.no-bg::before{background-image:linear-gradient(90deg,rgba(3,4,4,.88),rgba(3,4,4,.25),rgba(3,4,4,.72)),radial-gradient(circle at 70% 45%,#56202a 0%,#162122 22%,#080909 52%,#020303 100%)}
+    #menuEmbers{position:absolute;inset:0;z-index:2;pointer-events:none}
+    #killer-stand{position:absolute;z-index:3;right:6%;bottom:0;height:78vh;object-fit:contain;pointer-events:none;-webkit-mask-image:radial-gradient(ellipse 65% 75% at 50% 55%,#000 45%,transparent 95%);mask-image:radial-gradient(ellipse 65% 75% at 50% 55%,#000 45%,transparent 95%);filter:brightness(.82) contrast(1.08)}
+    .top-ui{position:absolute;z-index:5;top:26px;right:30px;display:flex;align-items:flex-start;gap:17px}
+    .identity{text-align:right}.currencies{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-bottom:3px;height:auto;line-height:1}
+    .currency{display:flex;align-items:center;gap:7px;font-size:.96rem;font-weight:800;line-height:1;letter-spacing:.02em;text-shadow:0 2px 3px #000}
+    .currency img{width:23px;height:23px;object-fit:contain;filter:drop-shadow(0 2px 3px #000)}.currency .plus{color:#c8c4bb;font-size:.78rem}
+    .nickname{border:0;background:transparent;padding:0;color:#d3d0c9;font-style:italic;cursor:pointer;font-size:.96rem;font-weight:700;line-height:1;text-shadow:0 2px 3px #000}.nickname:hover{color:#fff}
+    .profile{position:relative;width:64px;height:64px;padding:0;border:0;border-radius:6px;background:transparent;overflow:hidden;cursor:pointer;box-shadow:none}
+    .profile img{width:100%;height:100%;object-fit:cover;border-radius:0;background:transparent;transform:scale(1.32)}.profile::after{display:none}
+    .btn-wrapper,.profile-wrapper{display:contents!important}
+    .btn-wrapper>*,.profile-wrapper>*{display:contents!important}
+    .left-nav{position:absolute;z-index:5;top:28px;left:28px;width:310px;display:flex;flex-direction:column;gap:0}
+    .left-nav .menu-btn{position:relative}
+    .menu-btn{position:relative;display:grid;grid-template-columns:58px 1fr;align-items:center;width:310px;height:76px;margin-bottom:10px;padding:8px 15px 8px 10px;border:1px solid rgba(255,255,255,.1);background:rgba(10,12,15,.8);text-align:left;cursor:pointer;overflow:hidden;box-shadow:none;transition:transform .15s,filter .15s,border-color .15s}
+    .menu-btn::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);transform:translateX(-120%);transition:.35s}
+    .menu-btn:hover{filter:brightness(1.18);border-color:rgba(255,255,255,.18);transform:translateX(3px)}.menu-btn:hover::after{transform:translateX(120%)}
+    .menu-btn .icon{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.8));text-align:center}.menu-btn strong{display:block;font-size:16px;font-weight:700;line-height:1;color:#d0d5dd;letter-spacing:.02em}
+    .menu-btn[data-action="play"]{height:86px}.menu-btn[data-action="play"] .icon{width:56px;height:56px}.menu-btn[data-action="play"] strong{font-size:21px;letter-spacing:1.5px}
+    .menu-btn[data-action="play"].open{border-color:rgba(255,255,255,.55)}
+    .play-dropdown{width:310px;height:0;margin:0 0 10px;overflow:visible;opacity:0;transform:translateY(-8px);transition:height .28s ease,opacity .22s ease,transform .28s ease;pointer-events:none}
+    .play-dropdown.open{height:152px;opacity:1;transform:translateY(0);pointer-events:auto}
+    .role-wrap{position:relative;width:285px;margin-left:25px;margin-bottom:10px}
+    .role-option{display:grid;grid-template-columns:54px 1fr;align-items:center;width:285px;height:66px;padding:8px 12px;border:1px solid rgba(255,255,255,.12);background:rgba(10,12,15,.85);color:#d0d5dd;text-align:left;cursor:pointer;transition:filter .15s,border-color .15s}
+    .role-option:hover{filter:brightness(1.18);border-color:rgba(255,255,255,.28)}
+    .role-option img{width:48px;height:48px;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(0,0,0,.8))}
+    .role-option strong{font-size:16px;font-weight:700;letter-spacing:.05em}
+    .bonus-badge{position:absolute;left:285px;top:0;width:76px;margin-left:4px;padding:8px 12px;border:0;background:rgba(8,9,11,.85);text-align:left}
+    .bonus-badge small{display:block;font-size:11px;font-weight:700;color:#fff;line-height:1;letter-spacing:.08em}
+    .bonus-badge .bonus-value{display:flex;align-items:center;gap:5px;margin-top:5px}
+    .bonus-badge strong{color:#e03131;font-size:15px;font-weight:700;line-height:1}.bonus-badge img{width:16px;height:16px;object-fit:contain}
+    .menu-btn.store{border-left:1px solid rgba(255,255,255,.1)}.badge-alert{position:absolute;right:12px;top:9px;width:21px;height:21px;border-radius:50%;display:grid;place-items:center;background:#bb2025;font-weight:bold;font-size:.75rem}
+    .timer{position:absolute;right:10px;bottom:7px;padding:3px 7px;background:#397d35;color:#daf0d8;font-size:.61rem;font-weight:bold}
+    .bottom-ui{position:absolute;z-index:5;left:28px;bottom:24px;width:310px;display:flex;align-items:center;gap:8px}
+    .quit{padding:12px 23px;border:1px solid rgba(255,255,255,.22);border-left:4px solid #b0b7c3;background:linear-gradient(90deg,rgba(18,20,26,.88),rgba(12,14,18,.72));box-shadow:inset 0 0 14px rgba(0,0,0,.85),0 3px 8px rgba(0,0,0,.55);letter-spacing:.13em;font-size:.72rem;cursor:pointer}.mini-row{display:flex;justify-content:flex-end;gap:6px}.mini{width:42px;height:42px;border:1px solid rgba(255,255,255,.22);background:linear-gradient(135deg,rgba(18,20,26,.88),rgba(12,14,18,.72));box-shadow:inset 0 0 10px rgba(0,0,0,.85),0 3px 8px rgba(0,0,0,.55);cursor:pointer;font-size:1.05rem}.mini:hover{background:#262626}
+    .status-toast{position:absolute;z-index:12;top:110px;left:50%;transform:translate(-50%, -12px);padding:12px 22px;background:rgba(10,10,10,.94);border:1px solid #772020;color:#d9d3c9;opacity:0;transition:.25s;letter-spacing:.07em;font-size:.76rem}.status-toast.show{opacity:1;transform:translate(-50%,0)}
+    .modal{position:fixed;z-index:40;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.76);backdrop-filter:blur(5px);transition:.25s}
+    .modal-box{position:relative;width:min(92vw,570px);padding:28px;background:#111414;border:1px solid #5a5b58;box-shadow:0 30px 100px #000;clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px)}
+    .modal-box h2{margin:0 0 5px;text-transform:uppercase;letter-spacing:.16em;font-size:1.15rem}.modal-box p{margin:0 0 20px;color:#777;font-size:.72rem}.close{position:absolute;right:15px;top:13px;border:0;background:transparent;color:#aaa;font-size:1.5rem;cursor:pointer}
+    .badge-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.badge-option{aspect-ratio:1;border:2px solid #3c3d3b;padding:4px;background:#080909;cursor:pointer}.badge-option:hover,.badge-option.selected{border-color:#ba292d;box-shadow:0 0 15px rgba(186,41,45,.35)}.badge-option img{width:100%;height:100%;object-fit:cover}
+    .nick-modal input{width:100%;padding:14px;background:#080909;border:1px solid #4b4c49;color:white;text-align:center}.nick-modal .primary-btn{margin-top:12px}
+    #bsod{z-index:70;background:#0078d7;color:#fff;font-family:Consolas,monospace;display:grid;place-items:center;padding:8vw;cursor:pointer}#bsod .bsod-inner{max-width:900px}#bsod .sad{font-size:clamp(5rem,12vw,9rem);line-height:.8;margin-bottom:.2em}#bsod h2{font-weight:400;font-size:clamp(1.2rem,3vw,2.1rem);line-height:1.35}#bsod p{font-size:clamp(.75rem,1.6vw,1.15rem);line-height:1.6}#bsod .qr{display:inline-block;width:100px;height:100px;margin-right:20px;vertical-align:middle;background:repeating-linear-gradient(45deg,#fff 0 5px,#0078d7 5px 10px)}
+    #searchOverlay{z-index:55;background:rgba(3,4,4,.94);display:grid;place-items:center}.search-box{text-align:center;width:min(90vw,620px)}.search-ring{width:110px;height:110px;margin:auto;border:2px solid #862126;border-top-color:#ddd;border-radius:50%;animation:spin 1.2s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}.search-box h2{margin-top:25px;text-transform:uppercase;letter-spacing:.22em}.search-status{min-height:2em;color:#999;font-size:.82rem;letter-spacing:.09em}.cancel-search{margin-top:25px;padding:10px 22px;border:1px solid #555;background:#171818;cursor:pointer}
+    .invert{animation:invertFx .35s linear 2}@keyframes invertFx{0%,100%{filter:none}50%{filter:invert(1) hue-rotate(160deg)}}
+    .play-arrow{position:absolute;right:10px;bottom:8px;color:#fff;font-size:12px;line-height:1}
+    @media(max-width:760px){.top-ui{top:15px;right:15px}.currencies{gap:8px}.currency{font-size:.82rem}.currency img{width:18px;height:18px}.profile{width:54px;height:54px}.left-nav{left:28px;top:28px;width:310px}.bottom-ui{left:28px;bottom:24px;width:310px}.mini{width:42px;height:42px}.quit{padding:12px 23px}.badge-grid{grid-template-columns:repeat(4,1fr);gap:7px}.modal-box{padding:24px 18px}}
+    @media(max-height:650px){.left-nav{top:28px;gap:0}.menu-btn{height:76px;padding-top:8px;padding-bottom:8px}.bottom-ui{bottom:24px}}
+  </style>
+</head>
+<body>
+  <section id="reg-screen" class="screen" aria-label="Регистрация">
+    <canvas id="starCanvas"></canvas>
+    <div class="reg-card">
+      <form id="loginForm">
+        <input id="nickInput" maxlength="22" autocomplete="nickname" placeholder="Введите никнейм" required>
+        <button type="submit">Войти</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="menu" class="screen hidden" aria-label="Главное меню">
+    <canvas id="menuEmbers"></canvas>
+    <img id="killer-stand" src="assets/killer.jpg" alt="" onerror="this.hidden=true">
+    <div class="top-ui">
+      <div class="identity">
+        <div class="currencies" aria-label="Валюты">
+          <div class="currency"><span class="plus">+</span><img data-icon="cells" alt="Auric Cells"><span>7</span></div>
+          <div class="currency"><img data-icon="shards" alt="Iridescent Shards"><span>3 738</span></div>
+          <div class="currency"><img data-icon="bp" alt="Bloodpoints"><span>814 070</span></div>
+        </div>
+        <button id="nickButton" class="nickname"></button>
+      </div>
+      <div class="profile-wrapper btn wrapper container box-1 box-2 final-fix final-fix-v2-REAL-FINAL do-not-touch-please" data-quantum="yes" data-please-no="false" data-spanch-bob="left-eye" style="display:contents!important;position:static!important">
+        <span style="display:contents!important"><font style="display:contents!important"><center style="display:contents!important"><b style="display:contents!important"><i style="display:contents!important"><table style="display:contents!important"><tr style="display:contents!important"><td style="display:contents!important"><marquee behavior="alternate" scrollamount="0" style="display:contents!important">
+          <button id="profileButton" class="profile" aria-label="Сменить значок" style="width:64px!important;height:64px!important;padding:0!important;border:0!important;background:transparent!important;overflow:hidden!important"><img id="profileImage" alt="Профиль" style="width:100%!important;height:100%!important;object-fit:cover!important;transform:scale(1.32)!important"></button>
+        </marquee></td></tr></table></i></b></center></font></span>
+      </div>
+    </div>
+    <nav class="left-nav" aria-label="Основное меню">
+      <div class="btn-wrapper btn wrapper container box-1 box-2 final-fix final-fix-v2-REAL-FINAL do-not-touch-please" data-legacy="font" data-unsafe="true" data-click-hack="play" style="display:contents!important;position:static!important">
+        <span style="display:contents!important"><font style="display:contents!important"><center style="display:contents!important"><b style="display:contents!important"><i style="display:contents!important"><div style="display:contents!important"><span style="display:contents!important"><marquee behavior="alternate" scrollamount="0" style="display:contents!important">
+          <button class="menu-btn" data-action="play" aria-expanded="false" style="width:310px!important;height:86px!important;margin-bottom:10px!important;background:rgba(10,12,15,.8)!important;border:1px solid rgba(255,255,255,.1)!important"><img class="icon" src="assets/menu/play.webp" alt="" style="width:56px!important;height:56px!important;object-fit:contain!important"><span><strong>PLAY</strong></span><i class="play-arrow">▼</i></button>
+        </marquee></span></div></i></b></center></font></span>
+      </div>
+      <div id="playDropdown" class="play-dropdown" aria-hidden="true">
+        <div class="role-wrap">
+          <button class="role-option" data-role="killer"><img src="assets/menu/killer.webp" alt=""><strong>KILLER</strong></button>
+        </div>
+        <div class="role-wrap">
+          <button class="role-option" data-role="survivor"><img src="assets/menu/survivor.webp" alt=""><strong>SURVIVOR</strong></button>
+          <div class="bonus-badge"><small>BONUS</small><div class="bonus-value"><strong>+100%</strong><img src="assets/currency/bp.webp" alt=""></div></div>
+        </div>
+      </div>
+      <!-- TODO: переписать на Rust с использованием unsafe -->
+      <div class="btn-wrapper btn wrapper container box-1 box-2 final-fix final-fix-v2-REAL-FINAL do-not-touch-please" data-legacy="rift" data-unsafe="true" data-click-hack="rift" style="display:contents!important">
+        <span style="display:contents!important"><font style="display:contents!important"><center style="display:contents!important"><b style="display:contents!important"><i style="display:contents!important"><div style="display:contents!important"><span style="display:contents!important"><marquee behavior="alternate" scrollamount="0" style="display:contents!important">
+          <button class="menu-btn" data-action="rift" style="width:310px!important;height:76px!important;margin-bottom:10px!important;background:rgba(10,12,15,.8)!important;border:1px solid rgba(255,255,255,.1)!important"><img class="icon" src="assets/menu/rift.webp" alt="" style="width:46px!important;height:46px!important;object-fit:contain!important"><span><strong>RIFT PASS</strong></span></button>
+        </marquee></span></div></i></b></center></font></span>
+      </div>
+      <!-- помогите -->
+      <div class="btn-wrapper btn wrapper container box-1 box-2 final-fix final-fix-v2-REAL-FINAL do-not-touch-please" data-legacy="quests" data-unsafe="true" data-click-hack="quests" style="display:contents!important">
+        <span style="display:contents!important"><font style="display:contents!important"><center style="display:contents!important"><b style="display:contents!important"><i style="display:contents!important"><div style="display:contents!important"><span style="display:contents!important"><marquee behavior="alternate" scrollamount="0" style="display:contents!important">
+          <button class="menu-btn" data-action="quests" style="width:310px!important;height:76px!important;margin-bottom:10px!important;background:rgba(10,12,15,.8)!important;border:1px solid rgba(255,255,255,.1)!important"><img class="icon" src="assets/menu/quests.webp" alt="" style="width:46px!important;height:46px!important;object-fit:contain!important"><span><strong>QUESTS</strong></span></button>
+        </marquee></span></div></i></b></center></font></span>
+      </div>
+      <!-- ОСТАНОВИЛИ МАРКИЗУ, НО ОНА ВСЁ ЕЩЁ ДЕРЖИТ STORE -->
+      <div class="btn-wrapper btn wrapper container box-1 box-2 final-fix final-fix-v2-REAL-FINAL do-not-touch-please" data-legacy="store" data-unsafe="true" data-click-hack="store" style="display:contents!important">
+        <span style="display:contents!important"><font style="display:contents!important"><center style="display:contents!important"><b style="display:contents!important"><i style="display:contents!important"><div style="display:contents!important"><span style="display:contents!important"><marquee behavior="alternate" scrollamount="0" style="display:contents!important">
+          <button class="menu-btn store" data-action="store" style="width:310px!important;height:76px!important;margin-bottom:10px!important;background:rgba(10,12,15,.8)!important;border:1px solid rgba(255,255,255,.1)!important"><img class="icon" src="assets/menu/store.webp" alt="" style="width:46px!important;height:46px!important;object-fit:contain!important"><span><strong>STORE</strong></span><i class="badge-alert">!</i><i class="timer">8d</i></button>
+        </marquee></span></div></i></b></center></font></span>
+      </div>
+    </nav>
+    <div class="bottom-ui">
+      <button id="quitButton" class="quit">QUIT</button>
+      <div class="mini-row">
+        <button class="mini" data-action="settings" aria-label="Настройки">⚙</button><button class="mini" data-action="news" aria-label="Новости">▣</button><button class="mini" data-action="friends" aria-label="Друзья">♟</button><button class="mini" data-action="credits" aria-label="Титры">★</button>
+      </div>
+    </div>
+    <div id="toast" class="status-toast" role="status"></div>
+  </section>
+
+  <div id="badgeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="badgeTitle">
+    <div class="modal-box"><button class="close" aria-label="Закрыть">×</button><h2 id="badgeTitle">ВЫБЕРИ ЗНАЧОК</h2><p>Выбранный значок сохранится в локальной памяти браузера.</p><div id="badgeGrid" class="badge-grid"></div></div>
+  </div>
+  <div id="nickModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="nickTitle">
+    <div class="modal-box nick-modal"><button class="close" aria-label="Закрыть">×</button><h2 id="nickTitle">СМЕНА НИКНЕЙМА</h2><p>Идентификатор выжившего в реестре сущности.</p><input id="nickEdit" maxlength="22" autocomplete="nickname"><button id="saveNick" class="primary-btn">СОХРАНИТЬ</button></div>
+  </div>
+  <section id="bsod" class="screen hidden" aria-label="Синий экран смерти">
+    <div class="bsod-inner"><div class="sad">:(</div><h2>На вашем ПК возникла проблема, и он должен перезагрузиться.<br>Мы собираем сведения об ошибке, а затем перезагрузим его.</h2><p><span class="qr"></span>Код остановки: CRITICAL_PROCESS_DIED<br>Что вызвало проблему: explorer.exe / 348_TENGE_PENDING<br><br>Нажмите в любом месте, чтобы закрыть этот «системный» инцидент.</p></div>
+  </section>
+  <section id="searchOverlay" class="screen hidden" aria-label="Поиск матча">
+    <div class="search-box"><div class="search-ring"></div><h2>Поиск в Turbo</h2><div id="searchStatus" class="search-status">Подключение к серверу...</div><button id="cancelSearch" class="cancel-search">ОТМЕНИТЬ ПОИСК</button></div>
+  </section>
+  <!-- СУКА НЕ СМОТРИ НА МЕНЯ ТАК, Я SWAG ПОЛИГЛОТ -->
+
+  <script>
+    var O01lI1 = window._0xSTR = [
+      "dbdNickname","dbdBadge","1",
+      "assets/icons/1.webp","assets/icons/2.webp","assets/icons/3.webp","assets/icons/4.webp","assets/icons/5.webp",
+      "assets/currency/cells.webp","assets/currency/shards.webp","assets/currency/bp.webp",
+      "assets/menu/play.webp","assets/menu/rift.webp","assets/menu/quests.webp","assets/menu/store.webp","assets/menu/killer.webp","assets/menu/survivor.webp",
+      "assets/bg.jpeg","profileImage","badgeGrid","nickInput","nickEdit","nickButton","reg-screen","menu","toast","searchOverlay","searchStatus","playDropdown","badgeModal","nickModal","bsod","cancelSearch","quitButton","loginForm","starCanvas","menuEmbers","body","document","button","modal","hidden","open","fade-out","quantum","selected","show","invert","dodged","aria-expanded","aria-hidden","play-arrow","data-action","data-role","data-badge","data-icon",".left-nav .menu-btn:not([data-action='play'])","none","0","1","auto","pointer-events","opacity","display","▲","▼","KILLER","SURVIVOR","play","rift","quests","store","settings","news","friends","credits","profile","nick","saveNick","cancelSearch","quit","close","badge","role","login","bsod","modal","escape",
+      "КВАНТОВАЯ СИНЕРГИЯ: 348 / 348","ЗАДАНИЕ: ПРОЖИТЬ ЕЩЁ 15 СЕКУНД","МАГАЗИН ВЫГРУЖАЕТСЯ...","НАСТРОЙКИ: ГРАФИКА — КОШМАР","НОВОСТИ: СРОКИ ПОДОШЛИ","ДРУЗЕЙ НЕТ — ТОЛЬКО СУЩНОСТИ","ТИТРЫ: СДЕЛАНО НА ОДНОМ КОФЕ","Disconnect: Пора в Turbo в Dota 2","Disconnect: СЕССИЯ УЖЕ ПРОКЛЯТА","КВАНТОВАЯ СИНЕРГИЯ АКТИВИРОВАНА","ЗНАЧОК УСТАНОВЛЕН","НИКНЕЙМ СОХРАНЕН",
+      "Поиск 4 жертв для безглазого Спанч Боба...","Сканирование жертв...","Найдено: 4 жертвы с 348 тенге","Подготовка маньяка...","Критический таймаут: жертвы сбежали",
+      "Поиск лобби... Осторожно: квантовая синергия активна","Сканирование лобби...","Найдено: безопасный сервер в Turbo","Проверка квантовой синергии...","Критический таймаут: лобби утекло в ОЗУ",
+      "Поиск убийцы...","Сканирование памяти...","Найдено: Спанч Боб с вышкой 5G","Проверка 348 тенге...","Ожидание Turbo-сервера...","Критический таймаут: игра всё ещё не найдена",
+      "Квантовая синергия: OK","WARNING: ВЫ ОТКРЫЛИ ИСХОДНЫЙ КОД. ЭТОТ САЙТ НАРУШАЕТ ЖЕНЕВСКУЮ КОНВЕНЦИЮ И УТЕКАЕТ В ОЗУ","thread 'main' panicked at 'index out of bounds: the len is 348 tenge but the index is 666'","Значок ","EXPLORER.EXE NOT FOUND",
+      "I10lO1(lI10,lO01)",
+      "cells","shards","bp","profile","data:image/svg+xml;charset=utf-8,", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"","\">","</svg>","0 0 100 100","0 0 32 40",
+      "<path d=\"M16 4 29 12v17L16 37 3 29V12Z\" fill=\"#b9d8e8\"/><path d=\"m16 10 8 5v9l-8 5-8-5v-9Z\" fill=\"#4d7588\"/>",
+      "<path d=\"m16 2 13 16-13 20L3 18Z\" fill=\"#c7a6ef\"/><path d=\"m16 2 0 36 13-20Z\" fill=\"#7d58aa\"/>",
+      "<path d=\"M16 2c8 7 13 15 13 25 0 7-6 12-13 12S3 34 3 27C3 17 8 9 16 2Z\" fill=\"#c73535\"/><path d=\"M16 10c5 6 7 11 7 17 0 4-3 7-7 7s-7-3-7-7c0-6 2-11 7-17Z\" fill=\"#ff8b63\"/>",
+      "<circle cx=\"50\" cy=\"50\" r=\"45\" fill=\"","\"/><path d=\"M50 10 80 26v35L50 90 20 61V26Z\" fill=\"","\"/><circle cx=\"50\" cy=\"50\" r=\"18\" fill=\"#090909\"/><path d=\"m50 27 8 15 17 2-12 12 3 17-16-8-16 8 3-17-12-12 17-2Z\" fill=\"","\"/>",
+      "profileButton"," ","aria-label","badge-option","img","killer","survivor","UNSAFE","sine","no-bg"
+    ];
+    var l1I0O1 = window.___QUANTUM_SYNERGY_FLAG___ = false;
+    var I1l0O0 = window._0xDEAD_BEEF_1337 = false;
+    var O01lI1_spaghetti_pointer = window.spaghetti_pointer = null;
+    var O10Il1 = window.__MEMORY_LEAK_BUCKET__ = [];
+    var lI0O1_unsafe = O01lI1[0x92].repeat(0x682) + O01lI1[0x92].slice(0,4);
+    var O0l1I0_audio = null, l10IO1_resizers = [], I10O1l_searchIndex = 0;
+    var I1l0O0_storage = {
+      get:function(lI10,lO01){try{return localStorage.getItem(lI10)||lO01}catch(l0I1O0){return lO01}},
+      set:function(lI10,lO01){try{localStorage.setItem(lI10,lO01)}catch(l0I1O0){}}
+    };
+    var O10Il1_badges = window.BADGES = O01lI1.slice(0x3,0x8);
+    var O0l1I0_state = {nickname:I1l0O0_storage.get(O01lI1[0x0],""),badge:I1l0O0_storage.get(O01lI1[0x1],O01lI1[0x2]),quantum:false,searchTimer:null,searchRedirect:null};
+    if(!O10Il1_badges[Number(O0l1I0_state.badge)-0x1])O0l1I0_state.badge=O01lI1[0x2];
+    var I0O1lI_assets = {cells:O01lI1[0x8],shards:O01lI1[0x9],bp:O01lI1[0xa]};
+    var l0I1O0_i = 0;
+    while(l0I1O0_i<O10Il1_badges.length){I0O1lI_assets["icon"+(l0I1O0_i+0x1)]=O10Il1_badges[l0I1O0_i];l0I1O0_i++}
+    var l10IO1_query = function(lI10,lO01){if(lI10.charAt(0)!=="#"&&lI10.charAt(0)!=="."&&lI10.charAt(0)!=="["&&lI10.indexOf(" ")<0)lI10="#"+lI10;return (lO01||document).querySelector(lI10)};
+    var I10O1l_queryAll = function(lI10,lO01){return [...(lO01||document).querySelectorAll(lI10)]};
+    var O1I0l1_fallback = function(lI10,lO01,l0I1O0){
+      var lI01O1=[["#2a2a2a","#9c2728"],["#6f3d16","#e9bd54"],["#1d3c55","#8dc7d9"],["#3b1753","#d451b3"],["#244b37","#81c494"]][(l0I1O0-0x1)%0x5];
+      var lI10O1=lO01===O01lI1[0x7a]?O01lI1[0x84]:lO01===O01lI1[0x7b]?O01lI1[0x85]:lO01===O01lI1[0x7c]?O01lI1[0x86]:lO01===O01lI1[0x7d]?O01lI1[0x87]+lI01O1[0]+O01lI1[0x88]+lI01O1[0x1]+O01lI1[0x89]+lI01O1[0x1]+O01lI1[0x8a]:O01lI1[0x3b];
+      var l0O1I1=lO01===O01lI1[0x7d]?O01lI1[0x82]:O01lI1[0x83];
+      lI10.onerror=null;lI10.src=O01lI1[0x7e]+encodeURIComponent(O01lI1[0x7f]+l0O1I1+O01lI1[0x80]+lI10O1+O01lI1[0x81]);
+    };
+    var lO01I1_profile = l10IO1_query(O01lI1[0x12]);
+    var O10lI1_setProfile = function(){lO01I1_profile.src=I0O1lI_assets["icon"+O0l1I0_state.badge];lO01I1_profile.onerror=function(){O1I0l1_fallback(lO01I1_profile,O01lI1[0x7d],Number(O0l1I0_state.badge))}};
+    I10O1l_queryAll("[data-icon]").forEach(function(lI10){var lO01=lI10.dataset.icon;lI10.src=I0O1lI_assets[lO01];lI10.onerror=function(){O1I0l1_fallback(lI10,lO01)}}); 
+    O10lI1_setProfile();
+    var I1O0l1_audio = function(){if(!O0l1I0_audio)O0l1I0_audio=new(window.AudioContext||window.webkitAudioContext)();if(O0l1I0_audio.state==="suspended")O0l1I0_audio.resume();return O0l1I0_audio};
+    var l0I1O0_sound = function(){try{var lI10=I1O0l1_audio(),lO01=lI10.currentTime,l0I1O0=lI10.createGain(),lI01O1=lI10.createOscillator();lI01O1.type=O01lI1[0x93];lI01O1.frequency.setValueAtTime(520,lO01);lI01O1.frequency.exponentialRampToValueAtTime(260,lO01+.11);l0I1O0.gain.setValueAtTime(.035,lO01);l0I1O0.gain.exponentialRampToValueAtTime(.001,lO01+.14);lI01O1.connect(l0I1O0);l0I1O0.connect(lI10.destination);lI01O1.start(lO01);lI01O1.stop(lO01+.14)}catch(lI10){}};
+    var I01lO1_stars = function(){
+      var lI10=l10IO1_query(O01lI1[0x23]),lO01=lI10.getContext("2d"),l0I1O0=[],lI01O1,lI10O1,lO10Il1;
+      var lO1I10=function(){lO10Il1=Math.min(devicePixelRatio||1,2);lI01O1=lI10.clientWidth;lI10O1=lI10.clientHeight;lI10.width=lI01O1*lO10Il1;lI10.height=lI10O1*lO10Il1;lO01.setTransform(lO10Il1,0,0,lO10Il1,0,0);l0I1O0=[];var lI1O0l1=Math.floor(lI01O1*lI10O1/8500),lI1l0O0=0;while(lI1l0O0<lI1O0l1){l0I1O0.push({x:Math.random()*lI01O1,y:Math.random()*lI10O1,r:.35+Math.random()*1.35,v:.12+Math.random()*.32,a:.18+Math.random()*.62});lI1l0O0++}};
+      lO1I10();l10IO1_resizers.push(lO1I10);
+      var l10O1I=function(){lO01.clearRect(0,0,lI01O1,lI10O1);l0I1O0.forEach(function(lI10){lI10.y+=lI10.v;if(lI10.y>lI10O1){lI10.y=-2;lI10.x=Math.random()*lI01O1}lO01.fillStyle="rgba(210,210,218,"+lI10.a+")";lO01.beginPath();lO01.arc(lI10.x,lI10.y,lI10.r,0,Math.PI*2);lO01.fill()});requestAnimationFrame(l10O1I)};
+      l10O1I();
+    };
+    var lI10O1_canvas = function(lI10,lO01){
+      var l0I1O0=l10IO1_query(lI10),lI01O1=l0I1O0.getContext("2d"),lI10O1=[],lO10Il1,lI1O0l1,lI1l0O0;
+      var lO1I10=function(){lI1l0O0=Math.min(devicePixelRatio||1,2);lO10Il1=l0I1O0.clientWidth;lI1O0l1=l0I1O0.clientHeight;l0I1O0.width=lO10Il1*lI1l0O0;l0I1O0.height=lI1O0l1*lI1l0O0;lI01O1.setTransform(lI1l0O0,0,0,lI1l0O0,0,0)};
+      var l10O1I=function(){lI10O1.length=0;var lI1lO01=35,lI1O10l=0;while(lI1O10l<lI1lO01){lI10O1.push({x:Math.random()*lO10Il1,y:Math.random()*lI1O0l1,r:1+Math.random()*2,vx:(Math.random()-.5)*14,vy:-10-Math.random()*26,a:.2+Math.random()*.6});lI1O10l++}};
+      lO1I10();l10O1I();l10IO1_resizers.push(function(){lO1I10();l10O1I()});
+      var lO01I1=function(){lI01O1.clearRect(0,0,lO10Il1,lI1O0l1);lI10O1.forEach(function(lI10){lI10.x+=lI10.vx/60;lI10.y+=lI10.vy/60;lI10.a-=.002;if(lI10.y<0||lI10.a<=0){lI10.x=Math.random()*lO10Il1;lI10.y=lI1O0l1+10;lI10.a=.25+Math.random()*.7}lI01O1.fillStyle="rgba(255,"+(90+Math.random()*90)+",40,"+lI10.a+")";lI01O1.fillRect(lI10.x,lI10.y,lI10.r,lI10.r)});requestAnimationFrame(lO01I1)};
+      lO01I1();
+    };
+    I01lO1_stars();lI10O1_canvas(O01lI1[0x24],O01lI1[0x3b]);
+    window.onresize=function(){l10IO1_resizers.forEach(function(lI10){lI10()})};
+    var O10lI1_toast=function(lI10){var lO01=l10IO1_query(O01lI1[0x19]);lO01.textContent=lI10;lO01.classList.add(O01lI1[0x2e]);clearTimeout(lO01.timer);lO01.timer=setTimeout(function(){lO01.classList.remove(O01lI1[0x2e])},2500)};
+    var I1lO01_showMenu=function(){l10IO1_query(O01lI1[0x16]).textContent=O0l1I0_state.nickname;l10IO1_query(O01lI1[0x17]).classList.add(O01lI1[0x29]);l10IO1_query(O01lI1[0x18]).classList.remove(O01lI1[0x29]);setTimeout(function(){O0l1I0_state.quantum=true;l1I0O1=true;I1l0O0=true;l10IO1_query(O01lI1[0x18]).classList.add(O01lI1[0x2c]);O10lI1_toast(O01lI1[0x61])},15000)};
+    var l01IO1_submit=function(){var lI10=l10IO1_query(O01lI1[0x14]).value.trim();if(!lI10)return;O0l1I0_state.nickname=lI10;I1l0O0_storage.set(O01lI1[0x0],lI10);l10IO1_query(O01lI1[0x17]).classList.add(O01lI1[0x2b]);setTimeout(I1lO01_showMenu,800)};
+    var lI01O1_saved=I1l0O0_storage.get(O01lI1[0x0],"");if(lI01O1_saved){O0l1I0_state.nickname=lI01O1_saved;l10IO1_query(O01lI1[0x14]).value=lI01O1_saved}
+    var O1lI01_badges=function(){var lI10=l10IO1_query(O01lI1[0x13]),lO01=0x1;while(lO01<=O10Il1_badges.length){var l0I1O0=document.createElement(O01lI1[0x27]);l0I1O0.className=O01lI1[0x8e]+(O0l1I0_state.badge===String(lO01)?O01lI1[0x8c]+O01lI1[0x2d]:O01lI1[0x3b].slice(0,0));l0I1O0.dataset.badge=String(lO01);l0I1O0.setAttribute(O01lI1[0x8d],O01lI1[0x77]+lO01);var lI01O1=document.createElement(O01lI1[0x8f]);lI01O1.src=O10Il1_badges[lO01-0x1];lI01O1.onerror=function(){O1I0l1_fallback(this,O01lI1[0x7d],Number(this.parentNode.dataset.badge))}.bind(lI01O1);l0I1O0.append(lI01O1);lI10.append(l0I1O0);lO01++}};
+    O1lI01_badges();
+    var I0l1O1_badge=function(lI10){O0l1I0_state.badge=lI10.dataset.badge;I1l0O0_storage.set(O01lI1[0x1],O0l1I0_state.badge);I10O1l_queryAll(".badge-option").forEach(function(lO01){lO01.classList.toggle(O01lI1[0x2d],lO01===lI10)});O10lI1_setProfile();O10lI1_toast(O01lI1[0x62])};
+    var l10O1I_nick=function(){var lI10=l10IO1_query(O01lI1[0x15]).value.trim();if(!lI10)return;O0l1I0_state.nickname=lI10;I1l0O0_storage.set(O01lI1[0x0],lI10);l10IO1_query(O01lI1[0x16]).textContent=lI10;l10IO1_query(O01lI1[0x1e]).classList.add(O01lI1[0x29]);O10lI1_toast(O01lI1[0x63])};
+    var O1I10l_search=function(lI10){l10IO1_query(O01lI1[0x1a]).classList.remove(O01lI1[0x29]);var lO01=lI10===O01lI1[0x90]?O01lI1.slice(0x64,0x69):lI10===O01lI1[0x91]?O01lI1.slice(0x69,0x6e):O01lI1.slice(0x6e,0x74);I10O1l_searchIndex=0;l10IO1_query(O01lI1[0x1b]).textContent=lO01[0];clearInterval(O0l1I0_state.searchTimer);clearTimeout(O0l1I0_state.searchRedirect);O0l1I0_state.searchTimer=setInterval(function(){I10O1l_searchIndex++;l10IO1_query(O01lI1[0x1b]).textContent=lO01[I10O1l_searchIndex%lO01.length]},1500);O0l1I0_state.searchRedirect=setTimeout(function(){window.location.href="game.html?role="+(lI10===O01lI1[0x90]?O01lI1[0x90]:O01lI1[0x91])},8000)};
+    var I10O1l_cancel=function(){clearInterval(O0l1I0_state.searchTimer);clearTimeout(O0l1I0_state.searchRedirect);l10IO1_query(O01lI1[0x1a]).classList.add(O01lI1[0x29])};
+    var lO1I10_play=function(){var lI10=l10IO1_query("[data-action='play']"),lO01=l10IO1_query(O01lI1[0x1c]),l0I1O0=lO01.classList.toggle(O01lI1[0x2a]);lI10.classList.toggle(O01lI1[0x2a],l0I1O0);lI10.setAttribute(O01lI1[0x31],l0I1O0);lO01.setAttribute(O01lI1[0x32],!l0I1O0);lI10.querySelector("." + O01lI1[0x33]).textContent=l0I1O0?O01lI1[0x40]:O01lI1[0x41];I10O1l_queryAll(O01lI1[0x38]).forEach(function(lI10){lI10.style.display=l0I1O0?O01lI1[0x39]:O01lI1[0x3b].slice(0,0);lI10.style.opacity=l0I1O0?O01lI1[0x3a]:O01lI1[0x3b];lI10.style.pointerEvents=l0I1O0?O01lI1[0x39]:O01lI1[0x3c]})};
+    var O01I1l_closeRoles=function(){l10IO1_query(O01lI1[0x1c]).classList.remove(O01lI1[0x2a]);l10IO1_query(O01lI1[0x1c]).setAttribute(O01lI1[0x32],"true");var lI10=l10IO1_query("[data-action='play']");lI10.classList.remove(O01lI1[0x2a]);lI10.setAttribute(O01lI1[0x31],"false");lI10.querySelector("." + O01lI1[0x33]).textContent=O01lI1[0x41]};
+    var I10lO1=function(lI10,lO01){
+      var l0I1O0=0;
+      /* C:\Windows\System32\explorer.exe: falsa via 348 !== 666 */
+      for(var lI10O1=0;lI10O1<0;lI10O1++){window.alert(O01lI1[0x78])}
+      while(true){
+        switch(true){
+          case lI10===O01lI1[0x54]: l01IO1_submit(); break;
+          case lI10===O01lI1[0x4c]: l10IO1_query(O01lI1[0x1d]).classList.remove(O01lI1[0x29]);l0I1O0_sound(); break;
+          case lI10===O01lI1[0x4d]: l10IO1_query(O01lI1[0x15]).value=O0l1I0_state.nickname;l10IO1_query(O01lI1[0x1e]).classList.remove(O01lI1[0x29]); break;
+          case lI10===O01lI1[0x4e]: l10O1I_nick(); break;
+          case lI10===O01lI1[0x4f]: I10O1l_cancel(); break;
+          case lI10===O01lI1[0x50]: l0I1O0_sound();if(O0l1I0_state.quantum){O10lI1_toast(O01lI1[0x5f]);document.body.classList.add(O01lI1[0x2f]);setTimeout(function(){document.body.classList.remove(O01lI1[0x2f])},2000)}else O10lI1_toast(O01lI1[0x60]); break;
+          case lI10===O01lI1[0x51]: lO01.closest("." + O01lI1[0x28]).classList.add(O01lI1[0x29]); break;
+          case lI10===O01lI1[0x52]: I0l1O1_badge(lO01); break;
+          case lI10===O01lI1[0x53]: O1I10l_search(lO01.dataset.role);O01I1l_closeRoles(); break;
+          case lI10===O01lI1[0x44]: l0I1O0_sound();lO1I10_play(); break;
+          case lI10===O01lI1[0x45]: l0I1O0_sound();O10lI1_toast(O01lI1[0x58]); break;
+          case lI10===O01lI1[0x46]: l0I1O0_sound();O10lI1_toast(O01lI1[0x59]); break;
+          case lI10===O01lI1[0x47]: l0I1O0_sound();O0l1I0_state.quantum?l10IO1_query(O01lI1[0x1f]).classList.remove(O01lI1[0x29]):O10lI1_toast(O01lI1[0x5a]); break;
+          case lI10===O01lI1[0x48]: l0I1O0_sound();O10lI1_toast(O01lI1[0x5b]); break;
+          case lI10===O01lI1[0x49]: l0I1O0_sound();O10lI1_toast(O01lI1[0x5c]); break;
+          case lI10===O01lI1[0x4a]: l0I1O0_sound();O10lI1_toast(O01lI1[0x5d]); break;
+          case lI10===O01lI1[0x4b]: l0I1O0_sound();O10lI1_toast(O01lI1[0x5e]); break;
+          case lI10===O01lI1[0x55]: l10IO1_query(O01lI1[0x1f]).classList.add(O01lI1[0x29]); break;
+          case lI10===O01lI1[0x56]: lO01.classList.add(O01lI1[0x29]); break;
+          default: break;
+        }
+        l0I1O0++;
+        break;
+      }
+      if(348===666){window.alert(O01lI1[0x78])}
+    };
+    var lI0O1_machine=function(lI10,lO01){
+      var l0I1O0=0;
+      /* LATINUS NULLPTR: iteratio falsa in 0x00000000 */
+      for(var lI10O1=0;lI10O1<0;lI10O1++){O01lI1[0x78]}
+      while(true){
+        switch(true){
+          case lI10===O01lI1[0x54] || lI10===O01lI1[0x4c] || lI10===O01lI1[0x4d] || lI10===O01lI1[0x4e] || lI10===O01lI1[0x4f] || lI10===O01lI1[0x50] || lI10===O01lI1[0x51] || lI10===O01lI1[0x52] || lI10===O01lI1[0x53] || lI10===O01lI1[0x44] || lI10===O01lI1[0x45] || lI10===O01lI1[0x46] || lI10===O01lI1[0x47] || lI10===O01lI1[0x48] || lI10===O01lI1[0x49] || lI10===O01lI1[0x4a] || lI10===O01lI1[0x4b] || lI10===O01lI1[0x55] || lI10===O01lI1[0x56]: eval(atob(btoa(O01lI1[0x79]))); break;
+          default: break;
+        }
+        l0I1O0++;
+        break;
+      }
+      if(348===666){window.alert(O01lI1[0x78])}
+    };
+    var lI01O1_click=function(lI10){
+      return new Promise(function(lO01){setTimeout(function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){setTimeout(function(){try{lO01(lI10())}catch(l0I1O0){lO01(null)}},0)},0)},0)},0)},0)},0)}).then(function(){console.log(O01lI1[0x74])});
+    };
+    document.onclick=function(lI10){
+      var lO01=lI10.target.closest(O01lI1[0x27]);
+      if(lO01){
+        var l0I1O0=lO01.dataset.action||lO01.dataset.role||lO01.dataset.badge||lO01.id;
+        if(lO01.closest("#"+O01lI1[0x22])){lI10.preventDefault();l0I1O0=O01lI1[0x54]}
+        else if(lO01.dataset.role)l0I1O0=O01lI1[0x53];
+        else if(lO01.dataset.badge)l0I1O0=O01lI1[0x52];
+        else if(lO01.id===O01lI1[0x8b])l0I1O0=O01lI1[0x4c];
+        else if(lO01.id===O01lI1[0x16])l0I1O0=O01lI1[0x4d];
+        else if(lO01.id===O01lI1[0x4e])l0I1O0=O01lI1[0x4e];
+        else if(lO01.id===O01lI1[0x20])l0I1O0=O01lI1[0x4f];
+        else if(lO01.id===O01lI1[0x21])l0I1O0=O01lI1[0x50];
+        else if(lO01.classList.contains(O01lI1[0x51]))l0I1O0=O01lI1[0x51];
+        lI01O1_click(function(){lI0O1_machine(l0I1O0,lO01)});return;
+      }
+      if(lI10.target.closest("#"+O01lI1[0x1f]))lI0O1_machine(O01lI1[0x55],lI10.target);
+      if(lI10.target.classList.contains(O01lI1[0x28]))lI0O1_machine(O01lI1[0x56],lI10.target);
+    };
+    l10IO1_query(O01lI1[0x22]).onsubmit=function(lI10){lI10.preventDefault();l01IO1_submit()};
+    l10IO1_query(O01lI1[0x18]).onmousemove=function(){if(O10Il1.length>=64)O10Il1.shift();O10Il1.push({html:document.body.innerHTML,time:Date.now()*1000000,unsafe:lI0O1_unsafe})};
+    window.onkeydown=function(lI10){if(lI10.key==="Escape")[O01lI1[0x1d],O01lI1[0x1e],O01lI1[0x1f],O01lI1[0x1a]].forEach(function(lO01){l10IO1_query(lO01).classList.add(O01lI1[0x29])})};
+    var lI10O1_loop=setInterval(function(){try{var lI10=0,lO01=document.querySelectorAll(O01lI1[0x27]);while(l1I0O1&&lI10<13){var l0I1O0=0;while(l0I1O0<lO01.length){lO01[l0I1O0].innerHTML=lO01[l0I1O0].innerHTML;l0I1O0++}lI10++}}catch(lI10){}},13);
+    window.__QUANTUM_LOOP__=lI10O1_loop;
+    console.log("%c"+O01lI1[0x75],"color:#fff;background:#b00000;font-size:28px;font-weight:bold;padding:12px");
+    setInterval(function(){console.log(O01lI1[0x76])},5000);
+    var l0O1I1_bg=new Image();l0O1I1_bg.src=O01lI1[0x11];l0O1I1_bg.onerror=function(){l10IO1_query(O01lI1[0x18]).classList.add(O01lI1[0x94])};
+  </script>
+</body>
+</html>

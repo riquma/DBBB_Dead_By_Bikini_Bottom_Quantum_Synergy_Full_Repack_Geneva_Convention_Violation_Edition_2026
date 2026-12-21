@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DEAD BY DEADLINE — MATCH</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#020303;color:#ddd;font-family:"Arial Narrow","Segoe UI",sans-serif}
+canvas{display:block;width:100%;height:100%;filter:brightness(1.38) contrast(1.12) saturate(1.18)}
+#hud{position:fixed;inset:0;pointer-events:none}
+#bottom{position:absolute;left:24px;bottom:22px;display:flex;gap:8px;align-items:flex-end}
+.survivor-icon{position:relative;width:48px;height:48px;border:2px solid #555;background:#111;box-shadow:0 4px 18px #000;overflow:hidden}
+.survivor-icon img{width:100%;height:100%;object-fit:cover}
+.survivor-icon:first-child{width:58px;height:58px;border-color:#a53232;box-shadow:0 0 18px rgba(195,34,34,.45)}
+.survivor-icon.injured{border-color:#d52b2b;box-shadow:0 0 18px rgba(220,38,38,.72)}
+.survivor-icon.injured img{filter:saturate(.55) contrast(1.15) brightness(.85)}
+.survivor-icon.dead{filter:grayscale(1);border-color:#771616}
+.survivor-icon.dead::after{content:"\2620";position:absolute;inset:0;display:grid;place-items:center;color:#ff3030;font-size:33px;text-shadow:0 0 12px #f00;background:rgba(70,0,0,.38)}
+.injury-claws{position:absolute;inset:0;z-index:2;pointer-events:none}
+.injury-claws i{position:absolute;left:8px;top:-8px;width:4px;height:66px;background:#ff2020;box-shadow:0 0 7px #f00;transform:rotate(48deg)}
+.injury-claws i:nth-child(2){left:22px}.injury-claws i:nth-child(3){left:36px}
+#gens{position:absolute;right:25px;bottom:25px;text-align:right;text-shadow:0 2px 4px #000}
+#gens strong{display:block;font-size:33px;color:#d8d1c6}
+#gens span{font-size:11px;letter-spacing:.18em;color:#aaa}
+#status{position:absolute;top:20px;left:50%;transform:translateX(-50%);padding:8px 18px;background:rgba(0,0,0,.72);border-left:3px solid #a51f20;letter-spacing:.12em;font-size:13px;text-align:center}
+#skill{position:absolute;left:50%;top:58%;transform:translateX(-50%);width:280px;height:34px;padding:5px;background:rgba(5,5,5,.9);border:1px solid #777;display:none}
+#skill i{position:absolute;top:4px;left:4px;width:22px;height:24px;background:#d7d7d7}
+#skill b{position:absolute;top:4px;height:24px;width:70px;left:105px;background:rgba(255,255,255,.25);border:2px solid #fff}
+#prompt{position:absolute;left:50%;bottom:82px;transform:translateX(-50%);padding:7px 13px;background:rgba(0,0,0,.78);letter-spacing:.1em;font-size:12px;display:none}
+#bloodlust{position:absolute;left:24px;top:24px;width:190px;display:none}
+#bloodlust label{display:block;margin-bottom:5px;font-size:10px;letter-spacing:.16em;color:#c73b3b}
+#bloodlust div{height:5px;background:#210909;border:1px solid #5c1515}
+#bloodlust i{display:block;height:100%;width:0;background:#e02c2c;box-shadow:0 0 10px #f00}
+#synergy{position:fixed;inset:0;z-index:15;display:none;pointer-events:none;background:#92ff35;mix-blend-mode:color;opacity:.55}
+#final{position:fixed;inset:0;z-index:20;display:none;place-items:center;background:rgba(0,0,0,.88);text-align:center}
+#final.show{display:grid}
+#final h1{margin:0;font-size:clamp(35px,8vw,92px);letter-spacing:.12em;color:#d8d1c5;text-shadow:0 0 24px #7d1515}
+#final p{margin:16px 0;color:#c63838;font-size:22px;letter-spacing:.18em}
+#final button{pointer-events:auto;padding:13px 29px;border:1px solid #777;background:#151515;color:#ddd;letter-spacing:.14em;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="status">ВХОД В МАТЧ...</div>
+  <div id="bottom"></div>
+  <div id="gens"><strong id="genCount">5</strong><span>ГЕНЕРАТОРОВ ОСТАЛОСЬ</span></div>
+  <div id="prompt"></div>
+  <div id="skill"><b></b><i></i></div>
+  <div id="bloodlust"><label>BLOODLUST</label><div><i></i></div></div>
+</div>
+<div id="synergy"></div>
+<div id="final"><div><h1 id="finalTitle"></h1><p id="finalReward"></p><button id="returnLobby">ВЕРНУТЬСЯ В ЛОББИ</button></div></div>
+<script>
+(()=>{"use strict";
+const canvas=document.getElementById("game"),ctx=canvas.getContext("2d");
+const role=new URLSearchParams(location.search).get("role")==="killer"?"killer":"survivor";
+const W=2400,H=1800,keys={},mouse={x:0,y:0,down:false},cam={x:0,y:0,shake:0};
+let dpr=1,last=0,ended=false,gameTime=0,repairing=false,skill=null,skillNext=2.1,invertUntil=0,audio=null;
+let synergyUntil=0,nextSynergy=20,synergyDash=0;
+const hBoxes=[
+ {x:160,y:180,w:175,h:300},{x:2065,y:180,w:175,h:300},
+ {x:160,y:1320,w:175,h:300},{x:2065,y:1320,w:175,h:300}
+];
+const walls=[];
+hBoxes.forEach(b=>{
+ walls.push({x:b.x,y:b.y,w:55,h:b.h},{x:b.x+b.w-55,y:b.y,w:55,h:b.h},{x:b.x,y:b.y+b.h/2-45,w:b.w,h:90});
+});
+[
+ {x:750,y:400,w:55,h:300},{x:1650,y:400,w:55,h:300},
+ {x:750,y:1100,w:55,h:300},{x:1650,y:1100,w:55,h:300}
+].forEach(w=>walls.push(w));
+const palletSpots=[
+ {x:247.5,y:215},{x:247.5,y:400},{x:247.5,y:450},
+ {x:2152.5,y:215},{x:2152.5,y:400},{x:2152.5,y:450},
+ {x:247.5,y:1360},{x:247.5,y:1540},
+ {x:2152.5,y:1360},{x:2152.5,y:1540}
+];
+const gens=[{x:470,y:340},{x:1120,y:330},{x:1880,y:370},{x:590,y:1230},{x:1740,y:1290}]
+ .map((g,i)=>({...g,i,progress:0,done:false,sparks:[]}));
+const gates=[{x:0,y:770,w:70,h:240},{x:2330,y:770,w:70,h:240}];
+let player={x:1200,y:900,r:18,speed:190,dead:false,angle:0,state:"healthy",hits:0,boostUntil:0,bloodTimer:0};
+let killer={x:2300,y:1600,r:42,speed:225,angle:0,patrol:0,target:null,hearUntil:0,bloodlust:0,mode:"patrol",stunUntil:0,breakTimer:0,breakPallet:null,vaultTimer:0,vaultTarget:null,attackCooldown:0,attackSlowUntil:0,stuckCheckAt:0,stuckPoint:{x:2300,y:1600}};
+let bots=[],scratchMarks=[],bloodPools=[],debris=[],barrels=[],pallets=[],windows=[];
+let nearGen=null,nearGenForSkill=null;
+
+/* Hic ornamenta certa terrae sine textura externa nascuntur. */
+let seed=9137;
+function rnd(){seed=(seed*16807)%2147483647;return(seed-1)/2147483646}
+for(let i=0;i<360;i++)debris.push({x:rnd()*W,y:rnd()*H,s:rnd()*9+2,a:rnd()*Math.PI*2});
+for(let i=0;i<16;i++)barrels.push({x:120+rnd()*2160,y:90+rnd()*1620,r:24+rnd()*8});
+for(let i=0;i<8;i++)bloodPools.push({x:160+rnd()*2080,y:100+rnd()*1600,r:35+rnd()*55,a:rnd()*Math.PI});
+pallets=palletSpots.map(s=>({x:s.x,y:s.y,w:65,h:18,state:"standing"}));
+windows=[
+ {x:750,y:520,w:55,h:110,orientation:"v"},
+ {x:1650,y:520,w:55,h:110,orientation:"v"},
+ {x:750,y:1220,w:55,h:110,orientation:"v"},
+ {x:1650,y:1220,w:55,h:110,orientation:"v"}
+];
+
+const killerImage=new Image();
+let killerReady=false;
+killerImage.onload=()=>killerReady=true;
+killerImage.src="assets/killer.jpg";
+
+const survivorPaths=["assets/survs/1.png","assets/survs/2.png","assets/survs/3.png","assets/survs/4.png"];
+const survivorImages=survivorPaths.map(src=>{let img=new Image();img.src=src;return img});
+
+function resize(){dpr=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*dpr;canvas.height=innerHeight*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener("resize",resize);resize();
+addEventListener("keydown",e=>{keys[e.code]=true;if(e.code==="Space")e.preventDefault();});
+addEventListener("keyup",e=>keys[e.code]=false);
+canvas.addEventListener("mousemove",e=>{mouse.x=e.clientX;mouse.y=e.clientY});
+canvas.addEventListener("mousedown",()=>mouse.down=true);
+addEventListener("mouseup",()=>mouse.down=false);
+
+function rectHit(x,y,r,rect){return x+r>rect.x&&x-r<rect.x+rect.w&&y+r>rect.y&&y-r<rect.y+rect.h}
+function palletRect(p){return{x:p.x-p.w/2,y:p.y-p.h/2,w:p.w,h:p.h}}
+function inWindow(x,y,r,w){return x+r>w.x&&x-r<w.x+w.w&&y+r>w.y&&y-r<w.y+w.h}
+function blocked(x,y,r,ignoreWindow=null,ignorePallet=null){
+ if(x-r<0||y-r<0||x+r>W||y+r>H)return true;
+ let wallBlock=walls.some(w=>rectHit(x,y,r,w)&&!(ignoreWindow&&inWindow(x,y,r,ignoreWindow)));
+ let palletBlock=pallets.some(p=>p!==ignorePallet&&p.state==="fallen"&&rectHit(x,y,r,palletRect(p)));
+ return wallBlock||palletBlock;
+}
+function move(o,dx,dy){moveX(o,dx);moveY(o,dy)}
+function moveX(o,dx){let nx=o.x+dx,ignoreWindow=o.vaultWindowRef&&gameTime<o.vaultUntil?o.vaultWindowRef:null,ignorePallet=o.vaultPalletRef&&performance.now()<o.vaultingUntil?o.vaultPalletRef:null;if(!blocked(nx,o.y,o.r,ignoreWindow,ignorePallet)){o.x=nx;return true}return false}
+function moveY(o,dy){let ny=o.y+dy,ignoreWindow=o.vaultWindowRef&&gameTime<o.vaultUntil?o.vaultWindowRef:null,ignorePallet=o.vaultPalletRef&&performance.now()<o.vaultingUntil?o.vaultPalletRef:null;if(!blocked(o.x,ny,o.r,ignoreWindow,ignorePallet)){o.y=ny;return true}return false}
+/* Hic corpus in angulo haerens quadraginta passibus ad libertatem pellitur. */
+function unstick(o){
+ let nearest=walls.map(w=>({w,c:{x:w.x+w.w/2,y:w.y+w.h/2}})).sort((a,b)=>dist(o,a.c)-dist(o,b.c))[0];
+ let base=nearest?angleTo(nearest.c,o):0;
+ let offsets=[0,45,-45,90,-90,135,-135,180];
+ for(let offset of offsets){
+  let a=base+offset*Math.PI/180,dx=Math.cos(a)*40,dy=Math.sin(a)*40;
+  if(!blocked(o.x+dx,o.y+dy,o.r)){moveX(o,dx);moveY(o,dy);return true}
+ }
+ return false;
+}
+/* Hic motus per unum et dimidium secundum observari, ne venator immotus permaneat. */
+function checkKillerStuck(o,trying){
+ if(!trying)return;
+ if(gameTime-o.stuckCheckAt>=1.5){
+  if(dist(o,o.stuckPoint)<5)unstick(o);
+  o.stuckCheckAt=gameTime;o.stuckPoint={x:o.x,y:o.y};
+ }
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function angleTo(a,b){return Math.atan2(b.y-a.y,b.x-a.x)}
+/* Hic omnes superviventes vivi congregantur, ut venator aequo iure eligat. */
+function livingSurvivors(){return (role==="killer"?bots:[player,...bots]).filter(s=>s.state!=="dead")}
+/* Hic proximus supervivens quaeritur, neque solus lusor praeda manet. */
+function nearestSurvivor(origin){
+ return livingSurvivors().sort((a,b)=>dist(origin,a)-dist(origin,b))[0]||null;
+}
+function tone(freq,dur,type="sawtooth",vol=.055){try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(vol,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+dur);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+dur)}catch(e){}} /* Hic sonus post iussum hominis aperitur. */
+function heartbeat(){if(!audio||killer.bloodlust<=0)return;let beat=.42-killer.bloodlust*.22;tone(52,beat,"sine",.025+killer.bloodlust*.025);setTimeout(()=>tone(48,beat*.8,"sine",.018+killer.bloodlust*.018),150)}
+let nextHeartbeat=0;
+
+function iconPath(){
+ let value=localStorage.getItem("dbd_badge")||"1";
+ let index=/^\d+$/.test(value)?Math.max(1,Math.min(4,Number(value))):1;
+ return survivorPaths[index-1];
+}
+function selectedSurvivorIndex(){
+ let value=localStorage.getItem("dbd_badge")||"1";
+ return /^\d+$/.test(value)?Math.max(0,Math.min(3,Number(value)-1)):0;
+}
+function updateHud(){
+ document.getElementById("genCount").textContent=gens.filter(g=>!g.done).length;
+ let selected=iconPath(),order=[selected,...survivorPaths];
+ let unique=[...new Set(order)].slice(0,4);
+ let cards=role==="killer"?bots:[player,...bots];
+ document.getElementById("bottom").innerHTML=unique.map((src,i)=>{let card=cards[i]||{state:"healthy"};let cls=card.state==="dead"?"dead":card.state==="injured"?"injured":"";let claws=cls==="injured"?'<span class="injury-claws"><i></i><i></i><i></i></span>':"";return`<div class="survivor-icon ${cls}"><img src="${src}" alt="">${claws}</div>`}).join("");
+ document.getElementById("bloodlust").style.display=role==="survivor"?"block":"none";
+}
+function prompt(text){let p=document.getElementById("prompt");p.textContent=text;p.style.display=text?"block":"none"}
+function status(text){document.getElementById("status").textContent=text}
+
+function startSkill(){nearGenForSkill=nearGen;skill={pos:0,dir:1,zone:110+Math.random()*60,gen:nearGen};skillNext=gameTime+2.1;document.getElementById("skill").style.display="block"}
+function hitSkill(){if(!skill)return;let ok=skill.pos>skill.zone&&skill.pos<skill.zone+70;if(ok){skill.gen.progress+=18;tone(840,.08,"sine",.04)}else failSkill();skill=null;document.getElementById("skill").style.display="none"}
+function failSkill(){tone(140,.22,"square",.07);cam.shake=18;invertUntil=gameTime+3;let g=skill.gen;if(g){g.progress=Math.max(0,g.progress-8);killer.hearUntil=gameTime+7;killer.target={x:player.x,y:player.y};killer.mode="chase"}}
+
+/* Hic supervivens percutitur: patientia quattuor secunda durat, et venator alium petit. */
+function applyHit(survivor){
+ var _0xNIHIL=348;
+ if(_0xNIHIL===666){var _0xUMBRA="INFERNUM_BHVR";_0xUMBRA+="_MORTUA";}
+ if(!survivor||survivor.state==="dead")return false;
+ if(gameTime<survivor.enduranceUntil)return false;
+ survivor.hits=(survivor.hits||0)+1;
+ survivor.state=survivor.hits>=3?"dead":"injured";
+ survivor.bloodTimer=0;
+ if(survivor.hits===1){survivor.boostUntil=gameTime+1.5}
+ survivor.enduranceUntil=gameTime+4;
+ let killerActor=role==="killer"?player:killer;
+ let candidates=livingSurvivors().filter(s=>s!==survivor);
+ if(candidates.length){
+  killerActor.antiTunnelTarget=candidates[Math.floor(Math.random()*candidates.length)];
+  killerActor.antiTunnelUntil=gameTime+6;
+  killerActor.target=killerActor.antiTunnelTarget;
+ }
+ bloodPools.push({x:survivor.x,y:survivor.y,r:16+Math.random()*16,a:Math.random()*Math.PI});
+ tone(110,.24,"sawtooth",.13);
+ cam.shake=12;
+ if(survivor.state==="dead"){survivor.dead=true;survivor.x=-9999}
+ updateHud();
+ return true;
+}
+/* Hic sanguis ex vulnerato corpore per tempus ad terram stillat. */
+function updateBlood(dt){
+ let survivors=role==="killer"?bots:[player,...bots];
+ survivors.forEach(s=>{
+  if(s.state!=="injured")return;
+  s.bloodTimer=(s.bloodTimer||0)-dt;
+  if(s.bloodTimer<=0){s.bloodTimer=.32;bloodPools.push({x:s.x+(Math.random()-.5)*18,y:s.y+(Math.random()-.5)*18,r:8+Math.random()*12,a:Math.random()*Math.PI})}
+ });
+}
+
+/* Hic lusor currit, reparat, et in tenebris vestigia sanguinea relinquit. */
+function survivorUpdate(dt){
+ let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dy=(keys.KeyS?1:0)-(keys.KeyW?1:0),len=Math.hypot(dx,dy)||1;
+ if(gameTime<invertUntil){dx=-dx;dy=-dy}
+ if(keys.ShiftLeft&&len>0)addScratch(dt);
+ let speed=(keys.ShiftLeft?240:player.speed)*(gameTime<player.boostUntil?1.35:1);
+ if(player.vaultUntil>gameTime){
+  let t=1-(player.vaultUntil-gameTime)/.35;
+  player.x=player.vaultStart.x+(player.vaultTarget.x-player.vaultStart.x)*t;
+  player.y=player.vaultStart.y+(player.vaultTarget.y-player.vaultStart.y)*t;
+ }else{
+  if(player.vaultTarget){player.x=player.vaultTarget.x;player.y=player.vaultTarget.y;player.vaultTarget=null;player.vaultWindowRef=null}
+  move(player,dx/len*speed*dt,dy/len*speed*dt);
+ }
+ if(len>0)player.angle=Math.atan2(dy,dx);
+ nearGen=gens.find(g=>dist(player,g)<72&&!g.done);
+ if(nearGen&&keys.KeyE){
+  repairing=true;nearGen.progress+=dt*11;
+  if(gameTime>=skillNext&&!skill)startSkill();
+  if(nearGen.progress>=100){nearGen.done=true;repairing=false;nearGen.progress=100;tone(500,.2,"sine",.06);for(let i=0;i<16;i++)nearGen.sparks.push({x:nearGen.x,y:nearGen.y,vx:(rnd()-.5)*130,vy:-rnd()*170,life:1});if(gens.every(g=>g.done)){status("ВОРОТА ОТКРЫТЫ");gates.forEach(g=>g.open=true)}}
+  prompt("E — ПОЧИНКА ГЕНЕРАТОРА");
+ }else{
+  repairing=false;
+  let pallet=pallets.find(p=>dist(player,p)<88&&(p.state==="standing"||p.state==="fallen"));
+  let win=windows.find(w=>dist(player,{x:w.x+w.w/2,y:w.y+w.h/2})<82);
+  prompt(nearGen?"E — ПОЧИНКА ГЕНЕРАТОРА":pallet?(pallet.state==="standing"?"ПРОБЕЛ — УРОНИТЬ ПАЛЛЕТУ":"ПРОБЕЛ — ПЕРЕЛЕЗТЬ"):win?"ПРОБЕЛ — ПЕРЕЛЕЗТЬ":"");
+ }
+ if(repairing&&skill){skill.pos+=skill.dir*135*dt;if(skill.pos>250||skill.pos<0){skill.dir*=-1;skill.pos=Math.max(0,Math.min(250,skill.pos))}document.querySelector("#skill i").style.left=(4+skill.pos)+"px";document.querySelector("#skill b").style.left=(4+skill.zone)+"px"}
+ if(!repairing&&skill){skill=null;document.getElementById("skill").style.display="none"}
+ for(let bot of bots)botAI(bot,dt);
+ killerAI(dt);
+ killer.attackCooldown=Math.max(0,killer.attackCooldown-dt);
+ if(livingSurvivors().some(s=>dist(killer,s)<52)&&killer.attackCooldown<=0){
+  killer.attackCooldown=.65;killer.attackSlowUntil=gameTime+1.5;
+  let hit=livingSurvivors().find(s=>dist(killer,s)<52);
+  if(hit){applyHit(hit);if(hit.state==="dead"&&livingSurvivors().length===0)finish(false)}
+ }
+ if(gates.some(g=>g.open&&player.x<g.x+g.w+30&&player.x>g.x-30&&player.y>g.y&&player.y<g.y+g.h))finish(true);
+}
+let scratchTimer=0;
+function addScratch(dt){scratchTimer-=dt;if(scratchTimer>0)return;scratchTimer=.22;scratchMarks.push({x:player.x,y:player.y,angle:player.angle+Math.PI,life:6});}
+
+/* Hic lusor tabulam vel fenestram per spatium saltat. */
+function survivorInteract(){
+ if(skill){hitSkill();return}
+ let pallet=pallets.find(p=>dist(player,p)<88&&(p.state==="standing"||p.state==="fallen"));
+ if(pallet){
+  if(pallet.state==="standing"){
+   pallet.state="fallen";tone(65,.38,"square",.15);cam.shake=15;
+   if(dist(killer,pallet)<105){killer.stunUntil=gameTime+2.5;killer.breakTimer=0;tone(92,.45,"sawtooth",.14);tone(680,.18,"square",.11);cam.shake=24}
+  }else{
+    let cx=pallet.x,cy=pallet.y;
+    let target;
+    if(pallet.w<pallet.h){
+     let dy=player.y-cy;
+     target={x:player.x,y:dy<0?cy-pallet.h/2-36:cy+pallet.h/2+36};
+    }else{
+     let dx=player.x-cx;
+     target={x:dx<0?cx-pallet.w/2-36:cx+pallet.w/2+36,y:player.y};
+    }
+    player.vaultPalletRef=pallet;
+    player.vaultingUntil=performance.now()+350;
+    player.x=target.x;
+    player.y=target.y;
+   tone(180,.16,"sawtooth",.06);
+  }
+  return;
+ }
+ let win=windows.find(w=>dist(player,{x:w.x+w.w/2,y:w.y+w.h/2})<82);
+ if(win){vaultWindow(win);tone(210,.12,"sawtooth",.06)}
+}
+/* Hic lusor per fenestram ad alteram partem transfertur. */
+function vaultWindow(win){
+ let cx=win.x+win.w/2,cy=win.y+win.h/2;
+ let target;
+ if(win.w<win.h){
+  let dx=player.x-cx;
+  target={x:dx<0?cx+win.w/2+36:cx-win.w/2-36,y:player.y};
+ }else{
+  let dy=player.y-cy;
+  target={x:player.x,y:dy<0?cy+win.h/2+36:cy-win.h/2-36};
+ }
+ player.vaultStart={x:player.x,y:player.y};
+ player.vaultTarget=target;
+ player.vaultWindowRef=win;
+ player.vaultUntil=gameTime+.35;
+}
+
+function rayClear(o,a,range){
+ for(let step=12;step<=range;step+=12){if(blocked(o.x+Math.cos(a)*step,o.y+Math.sin(a)*step,o.r))return false}
+ return true;
+}
+function angleDiff(a,b){let d=(b-a+Math.PI)%(Math.PI*2)-Math.PI;return d< -Math.PI?d+Math.PI*2:d}
+/* Hic corpus ad praedam procedit, et in pariete leniter labitur. */
+function moveTowards(o,target,speed,dt){
+ let a=angleTo(o,target),dx=Math.cos(a)*speed*dt,dy=Math.sin(a)*speed*dt;
+ let movedX=moveX(o,dx),movedY=moveY(o,dy);
+ if(!movedX&&!movedY){
+  let tangent=a+(Math.abs(dx)>Math.abs(dy)?Math.PI/2:-Math.PI/2);
+  moveX(o,Math.cos(tangent)*speed*dt);moveY(o,Math.sin(tangent)*speed*dt);
+ }
+}
+function windowVaultTarget(win,target){
+ let cx=win.x+win.w/2,cy=win.y+win.h/2;
+ if(win.orientation==="h")return{x:cx,y:target.y<cy?win.y-105:win.y+win.h+105};
+ return{x:target.x<cx?win.x-105:win.x+win.w+105,y:cy};
+}
+
+/* Hic venator praedam legit ex omnibus viventibus et contra cuniculos servat. */
+function killerAI(dt){
+ if(killer.stunUntil>gameTime){killer.mode="stunned";return}
+ if(killer.breakTimer>0){
+  killer.breakTimer-=dt;
+  if(killer.breakTimer<=0){killer.breakPallet.state="broken";killer.breakPallet=null;tone(90,.25,"square",.08)}
+  return;
+ }
+ if(killer.vaultTimer>0){
+  killer.vaultTimer-=dt;
+  if(killer.vaultTimer<=0){killer.x=killer.vaultTarget.x;killer.y=killer.vaultTarget.y;killer.vaultTarget=null;tone(105,.18,"square",.07)}
+  return;
+ }
+ checkKillerStuck(killer,!!killer.target);
+ let living=livingSurvivors();
+ let nearest=nearestSurvivor(killer);
+ let visible=nearest&&dist(killer,nearest)<460;
+ let heard=killer.heardSurvivor&&gameTime<killer.hearUntil&&living.includes(killer.heardSurvivor)?killer.heardSurvivor:null;
+ let anti=killer.antiTunnelUntil>gameTime&&living.includes(killer.antiTunnelTarget)?killer.antiTunnelTarget:null;
+ let fresh=scratchMarks.filter(s=>s.life>4.8).sort((a,b)=>dist(killer,a)-dist(killer,b))[0];
+ let chase=anti||heard||visible||fresh;
+ if(chase){
+  killer.mode="chase";killer.bloodlust=Math.min(1,killer.bloodlust+dt*.11);
+  killer.target=anti||heard||visible?anti||heard||nearest:fresh;
+ }else{
+  killer.bloodlust=Math.max(0,killer.bloodlust-dt*.18);
+  killer.mode="patrol";
+  let remaining=gens.filter(g=>!g.done);
+  if(!killer.target||killer.target.done||killer.target.state!==undefined||dist(killer,killer.target)<52)killer.target=remaining[Math.floor(killer.patrol)%Math.max(1,remaining.length)]||null;
+  if(killer.target&&dist(killer,killer.target)<52)killer.patrol++;
+ }
+ if(killer.target){
+  let desired=angleTo(killer,killer.target);
+  let pallet=pallets.find(p=>p.state==="fallen"&&dist(killer,p)<112&&Math.abs(angleDiff(desired,angleTo(killer,p)))<.9);
+  if(pallet){killer.breakTimer=2;killer.breakPallet=pallet;tone(75,.22,"square",.08);return}
+  let nearWindow=windows.find(w=>dist(killer,{x:w.x+w.w/2,y:w.y+w.h/2})<88&&!rayClear(killer,desired,145));
+  if(nearWindow){
+   killer.vaultTimer=1.5;killer.vaultTarget=windowVaultTarget(nearWindow,killer.target);return;
+  }
+  let a=desired;killer.angle=a;
+  let speed=killer.speed*(killer.mode==="chase"?(1+killer.bloodlust*.12):.62)*(gameTime<killer.attackSlowUntil?.55:1);
+  moveTowards(killer,killer.target,speed,dt);
+ }
+ if(gameTime>=nextHeartbeat){heartbeat();nextHeartbeat=gameTime+.65-killer.bloodlust*.3}
+}
+
+/* Hic socius proximum locum ad circumcurrendum eligit. */
+function findBotLoopSpot(bot){
+ let candidates=[];
+ pallets.forEach(p=>{if(p.state==="standing"&&!p.usedBy)candidates.push({kind:"pallet",obj:p,x:p.x,y:p.y})});
+ windows.forEach(w=>{if(!w.usedBy)candidates.push({kind:"window",obj:w,x:w.x+w.w/2,y:w.y+w.h/2})});
+ candidates.sort((a,b)=>dist(bot,a)-dist(bot,b));
+ return candidates[0]||null;
+}
+/* Hic socius per fenestram ad alteram partem salit. */
+function botVaultWindow(bot,win){
+ let cx=win.x+win.w/2,cy=win.y+win.h/2;
+ if(win.orientation==="h")bot.y+=bot.y<cy?-100:100;else bot.x+=bot.x<cx?-100:100;
+ bot.vaultTimer=.15;win.usedBy=bot;
+}
+/* Hic socius reparat, fugit, ludit, et tabulam in venatorem deicit. */
+function botAI(bot,dt){
+ if(bot.state==="dead")return;
+ let killerActor=role==="killer"?player:killer;
+ let killerDistance=dist(bot,killerActor);
+ if(bot.vaultTimer>0){bot.vaultTimer-=dt;return}
+ if(killerDistance>350){
+  bot.mode="repair";bot.loopSpot=null;
+  if(!bot.gen||bot.gen.done)bot.gen=gens.filter(g=>!g.done).sort((a,b)=>dist(bot,a)-dist(bot,b))[0]||null;
+  if(bot.gen){
+    if(dist(killerActor,bot)<460){killerActor.heardSurvivor=bot;killerActor.hearUntil=gameTime+5}
+   if(dist(bot,bot.gen)<58){
+    bot.gen.progress+=dt*4;
+    if(Math.random()<dt*.08)bot.gen.progress=Math.max(0,bot.gen.progress-5);
+    if(bot.gen.progress>=100){bot.gen.done=true;bot.gen=null;tone(380,.08,"sine",.03)}
+   }else{
+    let a=angleTo(bot,bot.gen);move(bot,Math.cos(a)*bot.speed*dt,Math.sin(a)*bot.speed*dt);
+   }
+  }
+  return;
+ }
+ if(killerDistance<300){
+  bot.mode="flee";
+  let a=angleTo(bot,killerActor)+Math.PI;
+  move(bot,Math.cos(a)*bot.speed*dt,Math.sin(a)*bot.speed*dt);
+  return;
+ }
+ if(killerDistance<320){
+  bot.mode="loop";
+  if(!bot.loopSpot||bot.loopSpot.obj.state==="broken"||bot.loopSpot.obj.state==="fallen"){
+   bot.loopSpot=findBotLoopSpot(bot);
+   if(bot.loopSpot)bot.loopSpot.obj.usedBy=bot;
+  }
+  if(bot.loopSpot){
+   let spot=bot.loopSpot,center={x:spot.x,y:spot.y},d=dist(bot,center);
+   if(spot.kind==="pallet"&&spot.obj.state==="standing"&&d<92&&killerDistance<75){
+    spot.obj.state="fallen";spot.obj.usedBy=bot;killerActor.stunUntil=gameTime+2.5;killerActor.breakTimer=0;cam.shake=24;tone(92,.45,"sawtooth",.14);tone(680,.18,"square",.11);
+    bot.loopSpot=null;return;
+   }
+   if(spot.kind==="window"&&d<82){botVaultWindow(bot,spot.obj);bot.loopSpot=null;return}
+   let tangent=angleTo(center,bot)+(bot.loopDir||1)*Math.PI/2;
+   let toward=angleTo(bot,center);
+   let a=d<92?tangent:toward;
+   let speed=bot.speed*(gameTime<bot.boostUntil?1.35:1);
+   move(bot,Math.cos(a)*speed*dt,Math.sin(a)*speed*dt);
+   if(d<58)bot.loopDir=bot.loopDir===1?-1:1;
+   return;
+  }
+ }
+ let a=angleTo(bot,killerActor)+Math.PI;
+ move(bot,Math.cos(a)*bot.speed*dt,Math.sin(a)*bot.speed*dt);
+}
+
+/* Hic venator in campo movetur, ferit, et tabulas frangit. */
+function killerUpdate(dt){
+ if(player.stunUntil>gameTime){player.mode="stunned";return}
+ if(player.vaultTimer>0){
+  player.vaultTimer-=dt;
+  if(player.vaultTimer<=0){player.x=player.vaultTarget.x;player.y=player.vaultTarget.y;player.vaultTarget=null;tone(105,.18,"square",.07)}
+  return;
+ }
+ if(player.breakTimer>0){
+  player.breakTimer-=dt;
+  if(player.breakTimer<=0){player.breakPallet.state="broken";player.breakPallet=null;tone(90,.25,"square",.08)}
+  return;
+ }
+ let dx=(keys.KeyD?1:0)-(keys.KeyA?1:0),dy=(keys.KeyS?1:0)-(keys.KeyW?1:0),l=Math.hypot(dx,dy)||1;
+ checkKillerStuck(player,!!(dx||dy));
+ if(l>0)player.angle=Math.atan2(dy,dx);
+ let pallet=pallets.find(p=>p.state==="fallen"&&dist(player,p)<112&&Math.abs(angleDiff(player.angle,angleTo(player,p)))<.9);
+ if(pallet){player.breakTimer=2;player.breakPallet=pallet;tone(75,.22,"square",.08);return}
+ let speed=player.speed*(gameTime<player.attackSlowUntil?.55:1);
+ move(player,dx/l*speed*dt,dy/l*speed*dt);
+ if(mouse.down&&player.attackCooldown<=0){player.attackCooldown=.55;for(let b of bots){if(b.state!=="dead"&&dist(player,b)<78){applyHit(b);player.attackSlowUntil=gameTime+1.5;if(b.state==="dead")b.x=-9999;if(bots.every(x=>x.state==="dead"))finish(true)}}}
+ player.attackCooldown=Math.max(0,(player.attackCooldown||0)-dt);
+ for(let b of bots){botAI(b,dt)}
+}
+/* Hic venator per spatium breve impetu fertur. */
+function ability(){
+ if(role!=="killer"||ended)return;
+ let win=windows.find(w=>dist(player,{x:w.x+w.w/2,y:w.y+w.h/2})<88);
+ if(win){player.vaultTimer=1.5;player.vaultTarget=windowVaultTarget(win,{x:mouse.x+cam.x,y:mouse.y+cam.y});tone(105,.18,"square",.07);return}
+ let a=Math.atan2(mouse.y-innerHeight/2,mouse.x-innerWidth/2);
+ for(let i=0;i<9;i++){let nx=player.x+Math.cos(a)*42,ny=player.y+Math.sin(a)*42;if(!blocked(nx,ny,player.r)){player.x=nx;player.y=ny}else break}
+ cam.shake=12;tone(90,.2,"square",.07);
+}
+
+function synergy(){
+ if(gameTime<20||gameTime<nextSynergy)return;
+ nextSynergy=gameTime+8;synergyUntil=gameTime+.5;synergyDash=.32;
+ let flash=document.getElementById("synergy");flash.style.display="block";setTimeout(()=>flash.style.display="none",500);
+ tone(35,.5,"sawtooth",.08);
+}
+function finish(win){if(ended)return;ended=true;document.getElementById("finalTitle").textContent=role==="killer"&&win?"MERCILESS KILLER":"ENTITY DISPLEASED";document.getElementById("finalReward").textContent="+348 ТЕНГЕ";document.getElementById("final").classList.add("show")}
+
+function drawGround(){
+ ctx.fillStyle="#18231c";ctx.fillRect(0,0,W,H);
+ ctx.fillStyle="#1b2820";ctx.fillRect(0,0,W,H);
+ ctx.globalAlpha=.16;
+ for(let y=0;y<H;y+=6){ctx.fillStyle=y%12? "#354238":"#122219";ctx.fillRect(0,y,W,3)}
+ ctx.globalAlpha=.22;
+ for(let i=0;i<180;i++){let x=(i*193)%W,y=(i*331)%H;ctx.fillStyle=i%3?"#4b5b43":"#1d3022";ctx.beginPath();ctx.ellipse(x,y,2+i%5,1+(i%3),i*.7,0,Math.PI*2);ctx.fill()}
+ ctx.globalAlpha=1;
+ bloodPools.forEach(p=>{ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);ctx.fillStyle="rgba(77,9,9,.55)";ctx.beginPath();ctx.ellipse(0,0,p.r,p.r*.38,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="rgba(150,22,22,.14)";ctx.beginPath();ctx.ellipse(-p.r*.15,-p.r*.08,p.r*.55,p.r*.18,0,0,Math.PI*2);ctx.fill();ctx.restore()});
+ debris.forEach(d=>{ctx.save();ctx.translate(d.x,d.y);ctx.rotate(d.a);ctx.fillStyle="#2d312d";ctx.fillRect(-d.s*.5,-d.s*.25,d.s,d.s*.5);ctx.strokeStyle="#111";ctx.strokeRect(-d.s*.5,-d.s*.25,d.s,d.s*.5);ctx.restore()});
+ barrels.forEach(b=>{ctx.fillStyle="#1d2523";ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#7b351f";ctx.lineWidth=4;ctx.beginPath();ctx.arc(b.x,b.y,b.r-5,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#481f16";ctx.fillRect(b.x-b.r*.72,b.y-b.r*.15,b.r*1.44,b.r*.3)});
+}
+function drawWalls(){
+ walls.forEach(w=>{ctx.save();ctx.shadowColor="#000";ctx.shadowBlur=16;ctx.shadowOffsetY=12; ctx.fillStyle="#434944";ctx.fillRect(w.x,w.y,w.w,w.h);ctx.restore();ctx.fillStyle="#5a625c";ctx.fillRect(w.x+5,w.y+5,w.w-10,8);ctx.strokeStyle="#242927";ctx.lineWidth=3;ctx.strokeRect(w.x,w.y,w.w,w.h)});
+ gates.forEach(g=>{ctx.fillStyle=g.open?"#392b15":"#242624";ctx.fillRect(g.x,g.y,g.w,g.h);ctx.fillStyle=g.open?"#c2933c":"#6f6a5d";ctx.fillRect(g.x+10,g.y+12,g.w-20,g.h-24)});
+ windows.forEach(w=>{ctx.fillStyle="#080b0a";ctx.fillRect(w.x,w.y,w.w,w.h);ctx.strokeStyle="#6b3d22";ctx.lineWidth=7;ctx.strokeRect(w.x+3,w.y+3,w.w-6,w.h-6);ctx.fillStyle="#b86533";ctx.fillRect(w.x+8,w.y+8,w.w-16,5);ctx.fillRect(w.x+8,w.y+w.h-13,w.w-16,5)});
+}
+function drawPallet(p){
+ if(p.state==="broken")return;
+ ctx.save();ctx.translate(p.x,p.y);
+ ctx.shadowColor="#000";ctx.shadowBlur=8;
+ ctx.fillStyle=p.state==="fallen"?"#8c4725":"#b85f2e";
+ ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+ ctx.fillStyle="#d17a40";ctx.fillRect(-p.w/2,-p.h/2,p.w,4);
+ ctx.strokeStyle="#542817";ctx.lineWidth=3;ctx.strokeRect(-p.w/2,-p.h/2,p.w,p.h);
+ ctx.restore();
+}
+function drawGenerator(g){
+ ctx.save();ctx.translate(g.x,g.y);
+ ctx.fillStyle="#111";ctx.fillRect(-37,-27,74,54);ctx.strokeStyle="#4c524b";ctx.lineWidth=4;ctx.strokeRect(-37,-27,74,54);
+ ctx.fillStyle="#343a35";ctx.fillRect(-31,-20,62,40);
+ for(let i=0;i<4;i++){let x=-24+i*16;ctx.fillStyle="#171917";ctx.fillRect(x-5,-16,10,32);ctx.fillStyle="#9a9b82";ctx.fillRect(x-3,-13,6,26);ctx.fillStyle="#4b4d45";ctx.fillRect(x-7,-15,14,5)}
+ let on=g.progress>0;ctx.fillStyle=on&&Math.sin(gameTime*8)>0?"#dba83d":"#311a15";ctx.shadowColor=on?"#ffb400":"transparent";ctx.shadowBlur=on?12:0;ctx.beginPath();ctx.arc(0,-22,5,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<4;i++){let lit=g.progress>(i+1)*25;ctx.fillStyle=lit&&Math.sin(gameTime*10+i)>0?"#ffe069":"#3b3321";ctx.fillRect(-19+i*12,-24,7,4)}
+ ctx.fillStyle="#b9ad72";ctx.fillRect(-29,23,58*(g.progress/100),5);
+ ctx.restore();
+}
+function drawScratchMarks(){
+ scratchMarks.forEach(s=>{ctx.save();ctx.translate(s.x,s.y);ctx.rotate(s.angle);ctx.globalAlpha=Math.min(1,s.life/1.2);ctx.strokeStyle="#ff1d25";ctx.shadowColor="#ff0000";ctx.shadowBlur=10;ctx.lineWidth=2;for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(-10+i*4,-5);ctx.lineTo(11+i*4,5);ctx.stroke()}ctx.restore()});
+}
+function drawRedStain(o){
+ let a=o.angle;
+ ctx.save();ctx.translate(o.x,o.y);ctx.rotate(a);ctx.globalCompositeOperation="lighter";
+ let grad=ctx.createRadialGradient(25,0,5,25,0,360);grad.addColorStop(0,"rgba(255,35,35,.95)");grad.addColorStop(.25,"rgba(255,10,10,.55)");grad.addColorStop(.7,"rgba(210,0,0,.18)");grad.addColorStop(1,"rgba(160,0,0,0)");
+ ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(12,-14);ctx.lineTo(390,-110);ctx.lineTo(390,110);ctx.lineTo(12,14);ctx.closePath();ctx.fill();
+ ctx.restore();
+}
+function drawKiller(o){
+ ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.angle+Math.PI/2);
+ ctx.shadowColor="#f00";ctx.shadowBlur=34;ctx.fillStyle="rgba(255,20,20,.62)";ctx.beginPath();ctx.arc(0,0,58,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+ if(killerReady)ctx.drawImage(killerImage,-42,-42,84,84);
+ else{ctx.fillStyle="#c1b64a";ctx.beginPath();ctx.ellipse(0,0,34,42,0,0,Math.PI*2);ctx.fill();ctx.fillStyle="#181818";ctx.beginPath();ctx.arc(-12,-10,7,0,Math.PI*2);ctx.arc(12,-10,7,0,Math.PI*2);ctx.fill()}
+ ctx.restore();
+}
+/* Hic forma supervivens sive circulus numeratus super tabulam pingitur. */
+function drawHuman(o,index=0){ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.angle||0);ctx.shadowColor="#000";ctx.shadowBlur=8;if(survivorImages[index]?.complete){ctx.drawImage(survivorImages[index],-30,-30,60,60)}else{ctx.fillStyle="#82939b";ctx.beginPath();ctx.arc(0,0,20,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="bold 16px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(index+1),0,0)}ctx.restore()}
+function drawWorld(){
+ ctx.save();ctx.translate(-cam.x,-cam.y);drawGround();drawWalls();gens.forEach(drawGenerator);pallets.forEach(drawPallet);drawScratchMarks();
+ gens.forEach(g=>g.sparks.forEach(s=>{ctx.fillStyle="#ffcf55";ctx.fillRect(s.x,s.y,3,3)}));ctx.restore();
+}
+function fog(){
+ ctx.save();
+ let grad=ctx.createRadialGradient(innerWidth/2,innerHeight/2,Math.min(innerWidth,innerHeight)*.36,innerWidth/2,innerHeight/2,Math.max(innerWidth,innerHeight)*.72);
+ grad.addColorStop(0,"rgba(0,0,0,0)");
+ grad.addColorStop(.78,"rgba(0,0,0,0)");
+ grad.addColorStop(1,"rgba(0,0,0,.14)");
+ ctx.fillStyle=grad;ctx.fillRect(0,0,innerWidth,innerHeight);ctx.restore();
+}
+/* Hic ordo omnium supervivensium ad picturam disponitur. */
+function survivorDrawList(){
+ if(role==="killer")return bots.map((survivor,index)=>({survivor,index}));
+ let selected=selectedSurvivorIndex(),available=[0,1,2,3].filter(i=>i!==selected);
+ return [player,...bots].map((survivor,index)=>({survivor,index:index===0?selected:available[index-1]}));
+}
+/* Hic vestigia, scintillae, et impetus temporis evanescunt. */
+function updateEffects(dt){
+ scratchMarks.forEach(s=>s.life-=dt);for(let i=scratchMarks.length-1;i>=0;i--)if(scratchMarks[i].life<=0)scratchMarks.splice(i,1);
+ gens.forEach(g=>g.sparks.forEach(s=>{s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=280*dt;s.life-=dt}));gens.forEach(g=>g.sparks=g.sparks.filter(s=>s.life>0));
+ if(synergyDash>0){synergyDash-=dt;let o=role==="survivor"?killer:player,a=o.angle;move(o,Math.cos(a)*680*dt,Math.sin(a)*680*dt)}
+}
+/* Hic tempus ludicrum volvitur; mortui rami numquam ad vitam redeunt. */
+function frame(t){
+ var _0xLUPUS=348;
+ if(_0xLUPUS===666){var _0xTARTARUS="INFERNUM_BHVR";_0xTARTARUS+="_MORTUA";}
+ let dt=Math.min(.033,(t-last)/1000||0);last=t;gameTime+=dt;
+ if(!ended){if(role==="survivor")survivorUpdate(dt);else killerUpdate(dt);synergy();updateEffects(dt);updateBlood(dt)}
+ cam.x=Math.max(0,Math.min(W-innerWidth,player.x-innerWidth/2));cam.y=Math.max(0,Math.min(H-innerHeight,player.y-innerHeight/2));
+ if(cam.shake>0){cam.x+=Math.random()*cam.shake-cam.shake/2;cam.y+=Math.random()*cam.shake-cam.shake/2;cam.shake*=.88}
+ drawWorld();fog();ctx.save();ctx.translate(-cam.x,-cam.y);
+ survivorDrawList().forEach(({survivor,index})=>{if(survivor.state!=="dead")drawHuman(survivor,index)});
+ let killerView=role==="survivor"?killer:player;drawRedStain(killerView);drawKiller(killerView);ctx.restore();updateHud();requestAnimationFrame(frame);
+}
+addEventListener("keydown",e=>{if(e.repeat||e.code!=="Space")return;if(role==="survivor")survivorInteract();else ability()});
+document.getElementById("returnLobby").onclick=()=>location.href="index.html";
+if(role==="survivor"){
+ killer={...killer,x:2300,y:1600,stuckCheckAt:gameTime,stuckPoint:{x:2300,y:1600}};status("ПОЧИНИ 5 ГЕНЕРАТОРОВ");
+ [{x:1080,y:900},{x:1320,y:900},{x:1200,y:1040}].forEach((p,i)=>bots.push({x:p.x,y:p.y,r:16,speed:200,state:"healthy",hits:0,boostUntil:0,bloodTimer:0,gen:null,target:null,angle:0,loopSpot:null,loopDir:1,vaultTimer:0}));
+}else{
+ player={...player,x:2300,y:1600,r:42,speed:225,attackCooldown:0,breakTimer:0,breakPallet:null,vaultTimer:0,vaultTarget:null,stuckCheckAt:gameTime,stuckPoint:{x:2300,y:1600}};status("ОХОТА НАЧАЛАСЬ");
+ [{x:500,y:650},{x:900,y:650},{x:1300,y:650},{x:1700,y:650}].forEach(p=>bots.push({x:p.x,y:p.y,r:16,speed:200,state:"healthy",hits:0,boostUntil:0,bloodTimer:0,gen:null,target:null,angle:0,loopSpot:null,loopDir:1,vaultTimer:0}));
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
